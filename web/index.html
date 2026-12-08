@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8f5ed">
+    <title>По запасам — калькулятор продуктов</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <header class="site-head wrap">
+        <a class="brand" href="/" aria-label="По запасам, главная"><span aria-hidden="true">✿</span> По запасам</a>
+        <nav aria-label="Навигация">
+            <a href="#stock">Мои продукты</a>
+            <a href="#recipes">Рецепты</a>
+        </nav>
+    </header>
+
+    <main class="wrap">
+        <section class="hero" aria-labelledby="page-title">
+            <div class="hero-copy">
+                <h1 id="page-title">Что приготовим?</h1>
+                <p>Добавь то, что есть дома. Калькулятор подберёт блюда и пересчитает ингредиенты на нужное число порций.</p>
+                <a class="button primary" href="#stock">Мои продукты</a>
+            </div>
+            <div class="hero-photo" role="img" aria-label="Паста с запечёнными томатами и свежим базиликом"></div>
+        </section>
+
+        <section class="counter-strip" aria-label="Сводка">
+            <div><strong>$total</strong><span>рецептов в каталоге</span></div>
+            <div><strong>$available</strong><span>можно приготовить</span></div>
+            <div><strong>$stock_count</strong><span>продуктов в запасе</span></div>
+        </section>
+
+        <div class="workspace">
+            <aside class="pantry" id="stock" aria-labelledby="stock-title">
+                <h2 id="stock-title">Мои продукты</h2>
+                <form class="stock-form" method="post" action="/stock">
+                    $hidden_fields
+                    <div class="stock-fields">
+                        <label>Продукт<input name="product" list="products" placeholder="Например, рис" maxlength="60" required></label>
+                        <label>Вес, г<input name="grams" type="number" min="1" max="999999" placeholder="200" required></label>
+                    </div>
+                    <datalist id="products">$product_options</datalist>
+                    <button class="button primary" name="action" value="add">Добавить</button>
+                </form>
+                <p class="notice" role="status">$notice</p>
+                <ul class="stock-list">$stock_rows</ul>
+                <form class="demo-form" method="post" action="/stock">
+                    $hidden_fields
+                    <button class="button outline" name="action" value="demo">Заполнить пример</button>
+                </form>
+            </aside>
+
+            <section class="catalog" id="recipes" aria-labelledby="recipes-title">
+                <h2 id="recipes-title">Рецепты</h2>
+                <form class="filters" action="/#recipes">
+                    <label>Порций<input name="portions" type="number" value="$portions" min="1" max="99" required></label>
+                    <label>Категория<select name="category"><option value="">Все блюда</option>$categories</select></label>
+                    <label class="search">Поиск<input name="query" type="search" value="$query" maxlength="80" placeholder="Блюдо или продукт"></label>
+                    <button class="button primary">Применить</button>
+                    <label class="ready-filter"><input name="ready" type="checkbox" value="1" $checked> Только доступные</label>
+                </form>
+                <p class="results-count">Найдено рецептов: $shown_count</p>
+                <div class="recipe-grid">$recipe_cards</div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

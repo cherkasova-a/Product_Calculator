@@ -1,0 +1,4 @@
+__pycache__/
+*.py[cod]
+/stock.json
+/stock.tmp
