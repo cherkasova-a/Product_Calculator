@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f8f5ed">
-    <title>Меню на неделю — По запасам</title>
+    <title>Меню на неделю — Калькулятор продуктов</title>
     <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
     <header class="site-head wrap">
-        <a class="brand" href="/" aria-label="По запасам, главная"><span aria-hidden="true">✿</span> По запасам</a>
+        <a class="brand" href="/" aria-label="Калькулятор продуктов, главная"><span aria-hidden="true">✿</span> Калькулятор продуктов</a>
         <nav aria-label="Навигация">
             <a href="/#recipes">Рецепты</a>
             <a href="/week" aria-current="page">Меню на неделю</a>
@@ -58,12 +58,50 @@
                 </div>
                 $download_link
             </div>
-            <table class="shopping-table">
-                <thead>
-                    <tr><th scope="col">Продукт</th><th scope="col">Нужно</th><th scope="col">В запасе</th><th scope="col">Докупить</th></tr>
-                </thead>
-                <tbody>$shopping_rows</tbody>
-            </table>
+            <p class="budget">$budget</p>
+            <div class="shopping-scroll" role="region" aria-label="Продукты и стоимость" tabindex="0">
+                <table class="shopping-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Продукт</th><th scope="col">Нужно</th><th scope="col">В запасе</th>
+                            <th scope="col">Докупить</th><th scope="col">Фасовка</th><th scope="col">Стоимость</th>
+                        </tr>
+                    </thead>
+                    <tbody>$shopping_rows</tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="prices" class="week-section menu-editor" aria-labelledby="prices-title">
+            <div class="shopping-head">
+                <div>
+                    <h2 id="prices-title">Цены упаковок</h2>
+                    <p>Добавь несколько предложений на один продукт. При одинаковом весе калькулятор берёт более дешёвое предложение, затем ищет самую дешёвую комбинацию на нужный вес.</p>
+                </div>
+                <form method="post" action="/prices">
+                    <button class="button outline" name="action" value="demo">Заполнить учебные цены</button>
+                </form>
+            </div>
+            <form class="price-form" method="post" action="/prices">
+                <label>Продукт<select name="product" required>
+                    <option value="">Выбери продукт</option>$product_choices
+                </select></label>
+                <label>Название упаковки<input name="package_name" value="$package_name" maxlength="60"
+                                                placeholder="Марка или магазин"></label>
+                <label>Вес упаковки, г<input name="package_grams" type="number" value="$package_grams"
+                                             min="1" max="999999" placeholder="500" required></label>
+                <label>Цена упаковки, ₽<input name="package_price" inputmode="decimal" maxlength="9"
+                                               value="$package_price" placeholder="120,50" required></label>
+                <div class="price-actions">
+                    <button class="button primary" name="action" value="save">Сохранить цену</button>
+                </div>
+            </form>
+            <p class="notice" role="status">$price_notice</p>
+            <details class="package-list" open>
+                <summary>Сохранённые фасовки ($package_count)</summary>
+                <ul tabindex="0">$package_rows</ul>
+            </details>
+            <a class="plan-link" href="#shopping">К списку покупок</a>
         </section>
     </main>
 </body>

@@ -2,6 +2,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from demo_prices import DEMO_NAMES, DEMO_PRICES
 from recipes import RECIPES
 
 
@@ -15,11 +16,13 @@ DEMO_MENU = [
     (3, 2, "Курица с рисом", 2),
     (5, 1, "Макароны с сыром", 2),
 ]
+DEFAULT_PACKAGE_NAME = "Без названия"
 
 
 @contextmanager
 def open_database():
     with closing(sqlite3.connect(DATABASE)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS menu (
                 day INTEGER NOT NULL CHECK (day BETWEEN 0 AND 6),
@@ -29,7 +32,29 @@ def open_database():
                 PRIMARY KEY (day, meal)
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS named_packages (
+                product TEXT NOT NULL,
+                grams INTEGER NOT NULL CHECK (grams > 0),
+                name TEXT NOT NULL,
+                kopecks INTEGER NOT NULL CHECK (kopecks > 0),
+                PRIMARY KEY (product, grams, name)
+            )
+        """)
+        migrate_packages(connection)
         yield connection
+
+
+def migrate_packages(connection):
+    for table in ("package_options", "package_prices"):
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        ).fetchone()
+        if exists:
+            connection.execute("""
+                INSERT OR IGNORE INTO named_packages (product, grams, name, kopecks)
+                SELECT product, grams, ?, kopecks FROM """ + table, (DEFAULT_PACKAGE_NAME,))
+            connection.execute("DROP TABLE " + table)
 
 
 def load_plan():
@@ -60,3 +85,43 @@ def fill_demo_menu():
             INSERT INTO menu (day, meal, recipe, portions) VALUES (?, ?, ?, ?)
             ON CONFLICT (day, meal) DO NOTHING
         """, DEMO_MENU)
+
+
+def load_prices():
+    with open_database() as connection:
+        rows = connection.execute(
+            "SELECT product, grams, name, kopecks FROM named_packages ORDER BY product, grams, name"
+        ).fetchall()
+    prices = {}
+    for product, grams, name, kopecks in rows:
+        prices.setdefault(product, {})[grams, name] = kopecks
+    return prices
+
+
+def save_price(product, grams, name, kopecks):
+    with open_database() as connection:
+        connection.execute("""
+            INSERT INTO named_packages (product, grams, name, kopecks) VALUES (?, ?, ?, ?)
+            ON CONFLICT (product, grams, name) DO UPDATE SET kopecks = excluded.kopecks
+        """, (product, grams, name, kopecks))
+
+
+def delete_price(product, grams, name):
+    with open_database() as connection:
+        connection.execute(
+            "DELETE FROM named_packages WHERE product = ? AND grams = ? AND name = ?",
+            (product, grams, name),
+        )
+
+
+def fill_demo_prices():
+    examples = (
+        (product, grams, name, kopecks)
+        for product, options in DEMO_PRICES.items()
+        for name, (grams, kopecks) in zip(DEMO_NAMES, options)
+    )
+    with open_database() as connection:
+        connection.executemany("""
+            INSERT INTO named_packages (product, grams, name, kopecks) VALUES (?, ?, ?, ?)
+            ON CONFLICT (product, grams, name) DO NOTHING
+        """, examples)

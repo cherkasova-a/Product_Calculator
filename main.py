@@ -8,7 +8,11 @@ from string import Template
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from calculator import calculate_recipes, calculate_week, load_stock, save_stock
-from planner import DAYS, MEALS, delete_meal, fill_demo_menu, load_plan, save_meal
+from planner import (
+    DAYS, DEFAULT_PACKAGE_NAME, MEALS, delete_meal, delete_price, fill_demo_menu, fill_demo_prices,
+    load_plan, load_prices, save_meal, save_price,
+)
+from pricing import best_single_size_cost, calculate_cost, format_price, parse_price
 from recipes import DEMO_PRODUCTS, RECIPES
 
 
@@ -160,16 +164,105 @@ def week_grid(plan):
     return "".join(days)
 
 
-def render_week(plan, stock, fields, notice):
+def package_label(quantities):
+    return " + ".join(f"{count} × {weight} г «{name}»" for (weight, name), count in quantities.items())
+
+
+def package_reason(grams, quantities, cost, options):
+    bought = sum(weight * count for (weight, _), count in quantities.items())
+    reason = f"К покупке {bought} г при потребности {grams} г. Проверено предложений: {len(options)}."
+    single_size = best_single_size_cost(grams, options)
+    if cost < single_size:
+        reason += f" Экономия против лучшего варианта с одной фасовкой: {format_price(single_size - cost)}."
+    return reason
+
+
+def shopping_table(required, missing, stock, costs, prices):
+    rows = []
+    for product in sorted(required, key=lambda name: (name not in missing, name)):
+        name = escape(product)
+        values = f'<tr><th scope="row">{name}</th><td>{required[product]} г</td><td>{stock.get(product, 0)} г</td>'
+        if product not in missing:
+            rows.append(values + '<td>Хватает</td><td>—</td><td>—</td></tr>')
+            continue
+        link = "/week?" + urlencode({"product": product}) + "#prices"
+        values += f'<td class="buy">{missing[product]} г</td>'
+        if product in costs:
+            quantities, cost = costs[product]
+            detail = f'<a class="price-link" href="{escape(link)}">{format_price(cost)}</a>'
+            reason = package_reason(missing[product], quantities, cost, prices[product])
+            rows.append(values + f"""
+                <td class="package-choice">
+                    {escape(package_label(quantities))}
+                    <details><summary>Почему этот вариант</summary><p>{escape(reason)}</p></details>
+                </td>
+                <td>{detail}</td></tr>
+            """)
+        else:
+            detail = f'<a class="price-link" href="{escape(link)}">Указать цену</a>'
+            rows.append(values + f'<td>—</td><td>{detail}</td></tr>')
+    return "".join(rows)
+
+
+def cost_summary(missing, costs, total):
+    if not missing:
+        return "Покупки не нужны."
+    unpriced = len(missing) - len(costs)
+    if not costs:
+        return f"Укажи цены для расчёта. Позиций без цены: {unpriced}."
+    if unpriced:
+        return f"Частичная сумма: {format_price(total)}. Позиций без цены: {unpriced}."
+    return f"Итого: {format_price(total)}."
+
+
+def shopping_text(missing, prices):
+    if not missing:
+        return "Список покупок на неделю\n\nПокупки не нужны."
+    costs, total = calculate_cost(missing, prices)
+    lines = ["Список покупок на неделю", ""]
+    for product, grams in sorted(missing.items()):
+        summary = f"{product} — {grams} г"
+        if product in costs:
+            quantities, cost = costs[product]
+            summary += f" · {package_label(quantities)} · {format_price(cost)}"
+        else:
+            summary += " · цена не задана"
+        lines.append(summary)
+    return "\n".join([*lines, "", cost_summary(missing, costs, total)])
+
+
+def package_rows(prices):
+    rows = []
+    for product, options in prices.items():
+        for (grams, name), price in options.items():
+            edit_link = "/week?" + urlencode({
+                "product": product, "package_grams": grams, "package_name": name,
+            }) + "#prices"
+            rows.append(f"""
+                <li class="package-row">
+                    <span>{escape(product)}<small>{escape(name)}</small></span>
+                    <span>{grams} г</span><strong>{format_price(price)}</strong>
+                    <a class="price-link" href="{escape(edit_link)}">Изменить</a>
+                    <form method="post" action="/prices">
+                        <input type="hidden" name="product" value="{escape(product)}">
+                        <input type="hidden" name="package_grams" value="{grams}">
+                        <input type="hidden" name="package_name" value="{escape(name)}">
+                        <button class="remove" name="action" value="delete"
+                                aria-label="Удалить упаковку: {escape(product)}, {escape(name)}, {grams} г">×</button>
+                    </form>
+                </li>
+            """)
+    return "".join(rows) or '<li class="empty-stock">Цены упаковок пока не добавлены.</li>'
+
+
+def render_week(plan, stock, prices, fields, notice):
     required, missing = calculate_week(plan, stock)
-    products = sorted(required, key=lambda product: (product not in missing, product))
-    rows = "".join(
-        f'<tr><th scope="row">{escape(product)}</th><td>{required[product]} г</td>'
-        f'<td>{stock.get(product, 0)} г</td>'
-        + (f'<td class="buy">{missing[product]} г</td>' if product in missing else '<td>Хватает</td>')
-        + '</tr>'
-        for product in products
-    )
+    costs, total = calculate_cost(missing, prices)
+    selected_product = fields.get("product", "")
+    selected_weight = number(fields.get("package_grams"), 1, 999999)
+    selected_name = fields.get("package_name", "")[:60]
+    package_price = prices.get(selected_product, {}).get((selected_weight, selected_name or DEFAULT_PACKAGE_NAME))
+    rows = shopping_table(required, missing, stock, costs, prices)
     return WEEK_PAGE.substitute(
         days=select_options(enumerate(DAYS), number(fields.get("day"), 0, 6)),
         meals=select_options(enumerate(MEALS), number(fields.get("meal"), 0, 2)),
@@ -180,8 +273,16 @@ def render_week(plan, stock, fields, notice):
         dish_count=len(plan),
         portion_count=sum(portions for _, portions in plan.values()),
         missing_count=len(missing),
-        shopping_rows=rows or '<tr><td colspan="4">Добавь блюда в меню, чтобы посчитать продукты.</td></tr>',
+        shopping_rows=rows or '<tr><td colspan="6">Добавь блюда в меню, чтобы посчитать продукты.</td></tr>',
         download_link='<a class="button outline" href="/shopping-list.txt" download>Скачать список</a>' if missing else "",
+        product_choices=select_options(((name, name) for name in PRODUCTS), selected_product),
+        package_grams=selected_weight or "",
+        package_name=escape(selected_name),
+        package_price=format_price(package_price, with_currency=False) if package_price else "",
+        price_notice=escape(fields.get("price_notice", "")),
+        package_count=sum(len(options) for options in prices.values()),
+        package_rows=package_rows(prices),
+        budget=cost_summary(missing, costs, total) if required else "Смета появится после добавления блюд.",
     )
 
 
@@ -206,6 +307,32 @@ def update_menu(fields):
         save_meal(day, meal, recipe, portions)
         return "Блюдо сохранено в меню."
     return "Выбери рецепт и укажи от 1 до 99 порций."
+
+
+def update_prices(fields):
+    action = fields.get("action")
+    if action == "demo":
+        fill_demo_prices()
+        return "Учебные цены добавлены для фасовок без сохранённой цены."
+
+    product = fields.get("product", "")
+    if product not in PRODUCTS:
+        return "Выбери продукт из каталога."
+    grams = number(fields.get("package_grams"), 1, 999999)
+    if grams is None:
+        return "Укажи вес упаковки в целых граммах."
+    name = " ".join(fields.get("package_name", "").split()) or DEFAULT_PACKAGE_NAME
+    if len(name) > 60:
+        return "Название упаковки должно быть не длиннее 60 символов."
+    if action == "delete":
+        delete_price(product, grams, name)
+        return "Упаковка удалена."
+
+    price = parse_price(fields.get("package_price", ""))
+    if action == "save" and price is not None:
+        save_price(product, grams, name, price)
+        return "Цена упаковки сохранена."
+    return "Укажи целый вес в граммах и цену больше нуля, например 120,50."
 
 
 class CalculatorHandler(BaseHTTPRequestHandler):
@@ -257,21 +384,20 @@ class CalculatorHandler(BaseHTTPRequestHandler):
         else:
             try:
                 plan = load_plan()
+                prices = load_prices()
             except DatabaseError:
-                message = "Не удалось прочитать меню. Проверь доступ к файлу menu.sqlite3."
+                message = "Не удалось прочитать меню или цены. Проверь доступ к файлу menu.sqlite3."
                 self.send_body(message.encode("utf-8"), "text/plain; charset=utf-8", 500)
                 return
             if address.path == "/shopping-list.txt":
                 _, missing = calculate_week(plan, stock)
-                lines = [f"{product} — {grams} г" for product, grams in sorted(missing.items())]
-                content = "\n".join(["Список покупок на неделю", "", *(lines or ["Покупки не нужны."])])
-                self.send_body(content.encode("utf-8"), "text/plain; charset=utf-8")
+                self.send_body(shopping_text(missing, prices).encode("utf-8"), "text/plain; charset=utf-8")
                 return
-            page = render_week(plan, stock, fields, notice)
+            page = render_week(plan, stock, prices, fields, notice)
         self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
 
     def do_POST(self):
-        if self.path not in {"/stock", "/week"}:
+        if self.path not in {"/stock", "/week", "/prices"}:
             self.send_error(404)
             return
         if self.headers.get("Origin") != self.server.url:
@@ -291,6 +417,21 @@ class CalculatorHandler(BaseHTTPRequestHandler):
             }
         except ValueError:
             self.send_error(400)
+            return
+
+        if self.path == "/prices":
+            try:
+                notice = update_prices(fields)
+            except DatabaseError:
+                notice = "Не удалось сохранить цену. Проверь доступ к базе данных."
+            saved = fields.get("action") == "save"
+            query = urlencode({
+                "product": fields.get("product", "")[:60],
+                "package_grams": fields.get("package_grams", "")[:6] if saved else "",
+                "package_name": " ".join(fields.get("package_name", "").split())[:60] if saved else "",
+                "price_notice": notice,
+            })
+            self.redirect(f"/week?{query}#prices")
             return
 
         if self.path == "/week":
