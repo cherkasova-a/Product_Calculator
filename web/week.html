@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8f5ed">
+    <title>Меню на неделю — По запасам</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <header class="site-head wrap">
+        <a class="brand" href="/" aria-label="По запасам, главная"><span aria-hidden="true">✿</span> По запасам</a>
+        <nav aria-label="Навигация">
+            <a href="/#recipes">Рецепты</a>
+            <a href="/week" aria-current="page">Меню на неделю</a>
+        </nav>
+    </header>
+    <main class="wrap week-layout">
+        <section class="week-intro">
+            <div>
+                <h1>Меню на неделю</h1>
+                <p>Разложи блюда по дням и узнай, какие продукты понадобятся на всё меню.</p>
+            </div>
+            <form method="post" action="/week">
+                <button class="button outline" name="action" value="demo">Заполнить пример</button>
+            </form>
+        </section>
+
+        <section class="counter-strip" aria-label="Сводка меню">
+            <div><strong>$dish_count</strong><span>блюд в меню</span></div>
+            <div><strong>$portion_count</strong><span>порций всего</span></div>
+            <div><strong>$missing_count</strong><span>позиций докупить</span></div>
+        </section>
+
+        <section class="menu-editor" aria-labelledby="edit-menu">
+            <h2 id="edit-menu">Запланировать блюдо</h2>
+            <form class="week-form" method="post" action="/week">
+                <label>День<select name="day">$days</select></label>
+                <label>Приём пищи<select name="meal">$meals</select></label>
+                <label>Рецепт<select name="recipe">$recipes</select></label>
+                <label>Порций<input name="portions" type="number" value="$portions" min="1" max="99" required></label>
+                <button class="button primary" name="action" value="save">Сохранить</button>
+            </form>
+            <p class="edit-hint">Если на это время уже стоит блюдо, новое его заменит.</p>
+        </section>
+
+        <section id="week" class="week-section" aria-labelledby="week-title">
+            <h2 id="week-title">Расписание</h2>
+            <p class="notice" role="status">$notice</p>
+            <div class="day-grid">$calendar</div>
+        </section>
+
+        <section id="shopping" class="week-section" aria-labelledby="shopping-title">
+            <div class="shopping-head">
+                <div>
+                    <h2 id="shopping-title">Список покупок</h2>
+                    <p>Запасы вычитаются из общего количества продуктов на неделю.</p>
+                </div>
+                $download_link
+            </div>
+            <table class="shopping-table">
+                <thead>
+                    <tr><th scope="col">Продукт</th><th scope="col">Нужно</th><th scope="col">В запасе</th><th scope="col">Докупить</th></tr>
+                </thead>
+                <tbody>$shopping_rows</tbody>
+            </table>
+        </section>
+    </main>
+</body>
+</html>

@@ -3,10 +3,12 @@ import webbrowser
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from sqlite3 import Error as DatabaseError
 from string import Template
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from calculator import calculate_recipes, load_stock, save_stock
+from calculator import calculate_recipes, calculate_week, load_stock, save_stock
+from planner import DAYS, MEALS, delete_meal, fill_demo_menu, load_plan, save_meal
 from recipes import DEMO_PRODUCTS, RECIPES
 
 
@@ -16,6 +18,7 @@ CATEGORY_ICONS = {"Завтраки": "🍳", "Салаты": "🥗", "Супы"
 PRODUCTS = sorted({product for _, _, ingredients, _ in RECIPES.values() for product in ingredients})
 ASSETS = {"/styles.css": ("styles.css", "text/css"), "/hero.png": ("hero.png", "image/png")}
 PAGE = Template((WEB / "index.html").read_text(encoding="utf-8"))
+WEEK_PAGE = Template((WEB / "week.html").read_text(encoding="utf-8"))
 
 
 def number(value, lower, upper):
@@ -53,6 +56,7 @@ def recipe_card(dish, required, missing):
     )
     shortage = " · ".join(f"{escape(product)} {grams} г" for product, grams in missing.items())
     shortage_line = f'<p class="shortage">{shortage}</p>' if missing else ""
+    plan_link = "/week?" + urlencode({"recipe": dish})
     return f"""
         <article class="recipe">
             <div class="recipe-top">
@@ -67,6 +71,7 @@ def recipe_card(dish, required, missing):
                 <ul class="ingredients">{ingredients}</ul>
                 <p class="method">{escape(method)}</p>
             </details>
+            <a class="plan-link" href="{escape(plan_link)}">Добавить в меню</a>
         </article>
     """
 
@@ -118,6 +123,88 @@ def render_page(stock, options, notice=""):
     )
 
 
+def select_options(choices, selected):
+    return "".join(
+        f'<option value="{escape(str(value))}" {"selected" if value == selected else ""}>'
+        f'{escape(label)}</option>'
+        for value, label in choices
+    )
+
+
+def week_grid(plan):
+    days = []
+    for day, name in enumerate(DAYS):
+        meals = []
+        for meal, label in enumerate(MEALS):
+            if (day, meal) not in plan:
+                meals.append(f'<li class="meal empty-meal"><span>{label}</span><p>Свободно</p></li>')
+                continue
+            dish, portions = plan[day, meal]
+            availability = f"Порций: {portions}" if dish in RECIPES else "Рецепт убран из каталога"
+            meals.append(f"""
+                <li class="meal">
+                    <span>{label}</span>
+                    <p><strong>{escape(dish)}</strong><small>{availability}</small></p>
+                    <form method="post" action="/week">
+                        <input type="hidden" name="day" value="{day}">
+                        <input type="hidden" name="meal" value="{meal}">
+                        <button class="remove" name="action" value="delete"
+                                aria-label="Убрать из меню: {name}, {label}">×</button>
+                    </form>
+                </li>
+            """)
+        days.append(f'<section class="day-card"><h3>{name}</h3><ul>{"".join(meals)}</ul></section>')
+    return "".join(days)
+
+
+def render_week(plan, stock, fields, notice):
+    required, missing = calculate_week(plan, stock)
+    products = sorted(required, key=lambda product: (product not in missing, product))
+    rows = "".join(
+        f'<tr><th scope="row">{escape(product)}</th><td>{required[product]} г</td>'
+        f'<td>{stock.get(product, 0)} г</td>'
+        + (f'<td class="buy">{missing[product]} г</td>' if product in missing else '<td>Хватает</td>')
+        + '</tr>'
+        for product in products
+    )
+    return WEEK_PAGE.substitute(
+        days=select_options(enumerate(DAYS), number(fields.get("day"), 0, 6)),
+        meals=select_options(enumerate(MEALS), number(fields.get("meal"), 0, 2)),
+        recipes=select_options(((name, name) for name in sorted(RECIPES)), fields.get("recipe")),
+        portions=number(fields.get("portions"), 1, 99) or 2,
+        notice=escape(notice),
+        calendar=week_grid(plan),
+        dish_count=len(plan),
+        portion_count=sum(portions for _, portions in plan.values()),
+        missing_count=len(missing),
+        shopping_rows=rows or '<tr><td colspan="4">Добавь блюда в меню, чтобы посчитать продукты.</td></tr>',
+        download_link='<a class="button outline" href="/shopping-list.txt" download>Скачать список</a>' if missing else "",
+    )
+
+
+def update_menu(fields):
+    action = fields.get("action")
+    if action == "demo":
+        fill_demo_menu()
+        return "Пример добавлен в свободные ячейки."
+
+    day = number(fields.get("day"), 0, 6)
+    meal = number(fields.get("meal"), 0, 2)
+    if day is None or meal is None:
+        return "Выбери день недели и приём пищи."
+
+    if action == "delete":
+        delete_meal(day, meal)
+        return "Блюдо убрано из меню."
+
+    recipe = fields.get("recipe")
+    portions = number(fields.get("portions"), 1, 99)
+    if action == "save" and recipe in RECIPES and portions is not None:
+        save_meal(day, meal, recipe, portions)
+        return "Блюдо сохранено в меню."
+    return "Выбери рецепт и укажи от 1 до 99 порций."
+
+
 class CalculatorHandler(BaseHTTPRequestHandler):
     def send_body(self, body, content_type, status=200):
         self.send_response(status)
@@ -139,27 +226,49 @@ class CalculatorHandler(BaseHTTPRequestHandler):
             self.send_body(body, content_type)
             return
 
-        if address.path != "/":
+        if address.path not in {"/", "/week", "/shopping-list.txt"}:
             self.send_error(404)
             return
 
         try:
-            fields = parse_qs(address.query, keep_blank_values=True, max_num_fields=12)
+            fields = {
+                name: values[-1]
+                for name, values in parse_qs(address.query, keep_blank_values=True, max_num_fields=12).items()
+            }
         except ValueError:
             self.send_error(400)
             return
-        options = settings({name: values[-1] for name, values in fields.items()})
         try:
             stock = load_stock()
         except (OSError, ValueError):
             stock = {}
             notice = "Запасы не удалось прочитать. Проверь файл stock.json."
+            if address.path == "/shopping-list.txt":
+                self.send_body(notice.encode("utf-8"), "text/plain; charset=utf-8", 500)
+                return
         else:
-            notice = fields.get("notice", [""])[-1]
-        self.send_body(render_page(stock, options, notice).encode("utf-8"), "text/html; charset=utf-8")
+            notice = fields.get("notice", "")
+
+        if address.path == "/":
+            page = render_page(stock, settings(fields), notice)
+        else:
+            try:
+                plan = load_plan()
+            except DatabaseError:
+                message = "Не удалось прочитать меню. Проверь доступ к файлу menu.sqlite3."
+                self.send_body(message.encode("utf-8"), "text/plain; charset=utf-8", 500)
+                return
+            if address.path == "/shopping-list.txt":
+                _, missing = calculate_week(plan, stock)
+                lines = [f"{product} — {grams} г" for product, grams in sorted(missing.items())]
+                content = "\n".join(["Список покупок на неделю", "", *(lines or ["Покупки не нужны."])])
+                self.send_body(content.encode("utf-8"), "text/plain; charset=utf-8")
+                return
+            page = render_week(plan, stock, fields, notice)
+        self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
 
     def do_POST(self):
-        if self.path != "/stock":
+        if self.path not in {"/stock", "/week"}:
             self.send_error(404)
             return
         if self.headers.get("Origin") != self.server.url:
@@ -181,6 +290,18 @@ class CalculatorHandler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
 
+        if self.path == "/week":
+            try:
+                notice = update_menu(fields)
+            except DatabaseError:
+                notice = "Не удалось сохранить меню. Проверь доступ к базе данных."
+            query = urlencode({"notice": notice})
+            self.redirect(f"/week?{query}#week")
+            return
+
+        self.change_stock(fields)
+
+    def change_stock(self, fields):
         action = fields.get("action")
         product = " ".join(fields.get("product", "").casefold().split())
         grams = number(fields.get("grams"), 1, 999999)
@@ -205,8 +326,11 @@ class CalculatorHandler(BaseHTTPRequestHandler):
             notice = "Запасы не удалось сохранить. Проверь файл stock.json."
 
         query = urlencode({**settings(fields), "notice": notice})
+        self.redirect(f"/?{query}#stock")
+
+    def redirect(self, location):
         self.send_response(303)
-        self.send_header("Location", f"/?{query}#stock")
+        self.send_header("Location", location)
         self.end_headers()
 
 

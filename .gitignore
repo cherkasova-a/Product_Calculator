@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 /stock.json
 /stock.tmp
+/menu.sqlite3
+/menu.sqlite3-*
