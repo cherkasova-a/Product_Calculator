@@ -14,7 +14,10 @@ from recipes import DEMO_PRODUCTS, RECIPES
 
 WEB = Path(__file__).with_name("web")
 CATEGORIES = list(dict.fromkeys(recipe[0] for recipe in RECIPES.values()))
-CATEGORY_ICONS = {"Завтраки": "🍳", "Салаты": "🥗", "Супы": "🥣", "Горячее": "🍝", "Гарниры": "🍚"}
+CATEGORY_ICONS = {
+    "Завтраки": "🍳", "Салаты": "🥗", "Супы": "🥣",
+    "Горячее": "🍝", "Гарниры": "🍚", "Десерты": "🍎",
+}
 PRODUCTS = sorted({product for _, _, ingredients, _ in RECIPES.values() for product in ingredients})
 ASSETS = {"/styles.css": ("styles.css", "text/css"), "/hero.png": ("hero.png", "image/png")}
 PAGE = Template((WEB / "index.html").read_text(encoding="utf-8"))
