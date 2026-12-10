@@ -99,11 +99,15 @@ def load_prices():
 
 
 def save_price(product, grams, name, kopecks):
+    save_prices([(product, grams, name, kopecks)])
+
+
+def save_prices(prices):
     with open_database() as connection:
-        connection.execute("""
+        connection.executemany("""
             INSERT INTO named_packages (product, grams, name, kopecks) VALUES (?, ?, ?, ?)
             ON CONFLICT (product, grams, name) DO UPDATE SET kopecks = excluded.kopecks
-        """, (product, grams, name, kopecks))
+        """, prices)
 
 
 def delete_price(product, grams, name):

@@ -82,6 +82,16 @@
                     <button class="button outline" name="action" value="demo">Заполнить учебные цены</button>
                 </form>
             </div>
+            <div id="price-import" class="price-import">
+                <h3>Загрузить цены из Excel</h3>
+                <p>Укажи продукт, марку или магазин, вес упаковки в граммах и цену в рублях.</p>
+                <form method="post" action="/prices/import" enctype="multipart/form-data">
+                    <label>Таблица .xlsx<input type="file" name="spreadsheet" accept=".xlsx" required></label>
+                    <button class="button primary" type="submit">Загрузить цены</button>
+                    <a class="button outline" href="/prices-template.xlsx" download>Скачать шаблон</a>
+                </form>
+                <p class="notice" role="status">$import_notice</p>
+            </div>
             <form class="price-form" method="post" action="/prices">
                 <label>Продукт<select name="product" required>
                     <option value="">Выбери продукт</option>$product_choices

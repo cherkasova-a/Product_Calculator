@@ -1,5 +1,7 @@
 import argparse
 import webbrowser
+from email import policy
+from email.parser import BytesParser
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -10,8 +12,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from calculator import calculate_recipes, calculate_week, load_stock, save_stock
 from planner import (
     DAYS, DEFAULT_PACKAGE_NAME, MEALS, delete_meal, delete_price, fill_demo_menu, fill_demo_prices,
-    load_plan, load_prices, save_meal, save_price,
+    load_plan, load_prices, save_meal, save_price, save_prices,
 )
+from price_import import MAX_FILE_SIZE, read_price_table
 from pricing import best_single_size_cost, calculate_cost, format_price, parse_price
 from recipes import DEMO_PRODUCTS, RECIPES
 
@@ -23,7 +26,13 @@ CATEGORY_ICONS = {
     "Горячее": "🍝", "Гарниры": "🍚", "Десерты": "🍎",
 }
 PRODUCTS = sorted({product for _, _, ingredients, _ in RECIPES.values() for product in ingredients})
-ASSETS = {"/styles.css": ("styles.css", "text/css"), "/hero.png": ("hero.png", "image/png")}
+ASSETS = {
+    "/styles.css": ("styles.css", "text/css"),
+    "/hero.png": ("hero.png", "image/png"),
+    "/prices-template.xlsx": (
+        "prices-template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+}
 PAGE = Template((WEB / "index.html").read_text(encoding="utf-8"))
 WEEK_PAGE = Template((WEB / "week.html").read_text(encoding="utf-8"))
 
@@ -280,6 +289,7 @@ def render_week(plan, stock, prices, fields, notice):
         package_name=escape(selected_name),
         package_price=format_price(package_price, with_currency=False) if package_price else "",
         price_notice=escape(fields.get("price_notice", "")),
+        import_notice=escape(fields.get("import_notice", "")),
         package_count=sum(len(options) for options in prices.values()),
         package_rows=package_rows(prices),
         budget=cost_summary(missing, costs, total) if required else "Смета появится после добавления блюд.",
@@ -397,11 +407,14 @@ class CalculatorHandler(BaseHTTPRequestHandler):
         self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
 
     def do_POST(self):
-        if self.path not in {"/stock", "/week", "/prices"}:
+        if self.path not in {"/stock", "/week", "/prices", "/prices/import"}:
             self.send_error(404)
             return
         if self.headers.get("Origin") != self.server.url:
             self.send_error(403)
+            return
+        if self.path == "/prices/import":
+            self.import_prices()
             return
         size = number(self.headers.get("Content-Length"), 1, 4096)
         if not size or self.headers.get_content_type() != "application/x-www-form-urlencoded":
@@ -444,6 +457,34 @@ class CalculatorHandler(BaseHTTPRequestHandler):
             return
 
         self.change_stock(fields)
+
+    def import_prices(self):
+        try:
+            size = number(self.headers.get("Content-Length"), 1, MAX_FILE_SIZE + 4096)
+            if size is None:
+                raise ValueError("Выбери файл .xlsx размером до 1 МБ.")
+            if self.headers.get_content_type() != "multipart/form-data" or not self.headers.get_boundary():
+                raise ValueError("Выбери таблицу Excel в форме загрузки.")
+            content_type = self.headers["Content-Type"].encode("ascii")
+            message = BytesParser(policy=policy.default).parsebytes(
+                b"Content-Type: " + content_type + b"\r\n\r\n" + self.rfile.read(size)
+            )
+            uploads = [
+                part for part in message.iter_parts()
+                if part.get_param("name", header="content-disposition") == "spreadsheet"
+            ]
+            if len(uploads) != 1 or not (uploads[0].get_filename() or "").casefold().endswith(".xlsx"):
+                raise ValueError("Выбери один файл в формате .xlsx.")
+            data = uploads[0].get_payload(decode=True)
+            rows = read_price_table(data or b"", PRODUCTS)
+            save_prices(rows)
+        except ValueError as error:
+            notice = str(error)
+        except DatabaseError:
+            notice = "Не удалось сохранить цены. Проверь доступ к базе данных."
+        else:
+            notice = f"Загружено предложений: {len(rows)}. Список покупок пересчитан."
+        self.redirect("/week?" + urlencode({"import_notice": notice}) + "#price-import")
 
     def change_stock(self, fields):
         action = fields.get("action")
