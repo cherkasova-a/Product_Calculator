@@ -47,6 +47,8 @@ def parse_amount(product, value, unit):
     if unit == "шт":
         piece_weight = PIECE_WEIGHTS.get(product)
         if piece_weight is None:
+            if product in LIQUIDS:
+                return None, "Для жидкостей укажи количество в мл или л."
             return None, "Для этого продукта укажи количество в г или кг."
         grams = int((number * piece_weight).to_integral_value())
     elif unit in {"кг", "л"}:

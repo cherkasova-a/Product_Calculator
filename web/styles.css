@@ -63,7 +63,6 @@ h2 { font-size: clamp(1.65rem, 2.7vw, 2.4rem); letter-spacing: -.045em; }
 .stock-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
 label { display: grid; gap: .4rem; color: var(--muted); font-size: .9rem; font-weight: 600; }
 label input:not([type='checkbox']), select { background: white; border: 1px solid #c9cfc1; border-radius: 9px; min-height: 42px; padding: .5rem .65rem; width: 100%; min-width: 0; color: var(--ink); font-weight: 400; }
-select { -webkit-appearance: none; appearance: none; padding-right: 1.7rem; background: linear-gradient(45deg, transparent 50%, var(--green) 50%) calc(100% - 14px) 53% / 5px 5px no-repeat, linear-gradient(135deg, var(--green) 50%, transparent 50%) calc(100% - 9px) 53% / 5px 5px no-repeat, white; }
 input[type='checkbox'] { accent-color: var(--green); width: 1.1rem; height: 1.1rem; margin: 0; }
 .demo-form { display: grid; gap: .55rem; margin-top: .75rem; }
 .demo-form .button { width: 100%; }

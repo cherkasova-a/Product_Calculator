@@ -53,13 +53,19 @@ class PricingTests(unittest.TestCase):
 class CalculatorTests(unittest.TestCase):
     def test_parse_and_format_units(self):
         self.assertEqual(calculator.parse_amount("яйцо", "10", "шт"), (500, ""))
+        self.assertEqual(calculator.parse_amount("брокколи", "1", "шт"), (400, ""))
+        self.assertEqual(calculator.parse_amount("капуста", "1", "шт"), (1000, ""))
         self.assertEqual(calculator.parse_amount("молоко", "1,5", "л"), (1500, ""))
         self.assertEqual(calculator.parse_amount("картофель", "1.2", "кг"), (1200, ""))
         self.assertEqual(calculator.parse_amount("рис", "250", "г"), (250, ""))
 
         grams, error = calculator.parse_amount("рис", "2", "шт")
         self.assertIsNone(grams)
-        self.assertTrue(error)
+        self.assertIn("г или кг", error)
+
+        grams, error = calculator.parse_amount("молоко", "2", "шт")
+        self.assertIsNone(grams)
+        self.assertIn("мл или л", error)
 
         grams, error = calculator.parse_amount("рис", "1.5", "г")
         self.assertIsNone(grams)
@@ -67,6 +73,7 @@ class CalculatorTests(unittest.TestCase):
 
         self.assertEqual(calculator.format_amount("яйцо", 100), "2 шт (100 г)")
         self.assertEqual(calculator.format_amount("яйцо", 25), "0,5 шт (25 г)")
+        self.assertEqual(calculator.format_amount("брокколи", 400), "1 шт (400 г)")
         self.assertEqual(calculator.format_amount("молоко", 1000), "1 л")
         self.assertEqual(calculator.format_amount("молоко", 180), "180 мл")
         self.assertEqual(calculator.format_amount("картофель", 1500), "1,5 кг")
