@@ -21,8 +21,9 @@
                 <h1>Меню на неделю</h1>
                 <p>Разложи блюда по дням и узнай, какие продукты понадобятся на всё меню.</p>
             </div>
-            <form method="post" action="/week">
+            <form class="week-intro-actions" method="post" action="/week">
                 <button class="button outline" name="action" value="demo">Заполнить пример</button>
+                $clear_menu_button
             </form>
         </section>
 
@@ -98,8 +99,9 @@
                 </select></label>
                 <label>Название упаковки<input name="package_name" value="$package_name" maxlength="60"
                                                 placeholder="Марка или магазин"></label>
-                <label>Вес упаковки, г<input name="package_grams" type="number" value="$package_grams"
-                                             min="1" max="999999" placeholder="500" required></label>
+                <label>Количество<input name="package_amount" inputmode="decimal" value="$package_amount"
+                                        maxlength="9" placeholder="500" required></label>
+                <label>Единица<select name="package_unit">$package_unit_options</select></label>
                 <label>Цена упаковки, ₽<input name="package_price" inputmode="decimal" maxlength="9"
                                                value="$package_price" placeholder="120,50" required></label>
                 <div class="price-actions">

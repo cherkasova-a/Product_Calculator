@@ -39,17 +39,20 @@
                 <form class="stock-form" method="post" action="/stock">
                     $hidden_fields
                     <div class="stock-fields">
-                        <label>Продукт<input name="product" list="products" placeholder="Например, рис" maxlength="60" required></label>
-                        <label>Вес, г<input name="grams" type="number" min="1" max="999999" placeholder="200" required></label>
+                        <label class="stock-product-field">Продукт<input name="product" list="products" value="$stock_product" placeholder="Например, яйцо" maxlength="60" required></label>
+                        <label>Количество<input name="amount" inputmode="decimal" value="$stock_amount" maxlength="9" placeholder="2" required></label>
+                        <label>Единица<select name="unit">$unit_options</select></label>
                     </div>
+                    <p class="field-hint">Яйца, бананы, овощи можно вводить в шт, молоко и масло — в мл или л.</p>
                     <datalist id="products">$product_options</datalist>
-                    <button class="button primary" name="action" value="add">Добавить</button>
+                    $stock_actions
                 </form>
                 <p class="notice" role="status">$notice</p>
                 <ul class="stock-list">$stock_rows</ul>
                 <form class="demo-form" method="post" action="/stock">
                     $hidden_fields
                     <button class="button outline" name="action" value="demo">Заполнить пример</button>
+                    $clear_stock_button
                 </form>
             </aside>
 
@@ -62,6 +65,7 @@
                     <button class="button primary">Применить</button>
                     <label class="ready-filter"><input name="ready" type="checkbox" value="1" $checked> Только доступные</label>
                 </form>
+                <p class="notice" role="status">$recipe_notice</p>
                 <p class="results-count">Найдено рецептов: $shown_count</p>
                 <div class="recipe-grid">$recipe_cards</div>
             </section>
