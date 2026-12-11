@@ -79,6 +79,11 @@ def delete_meal(day, meal):
         connection.execute("DELETE FROM menu WHERE day = ? AND meal = ?", (day, meal))
 
 
+def clear_menu():
+    with open_database() as connection:
+        connection.execute("DELETE FROM menu")
+
+
 def fill_demo_menu():
     with open_database() as connection:
         connection.executemany("""
